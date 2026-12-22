@@ -58,24 +58,10 @@ pipeline {
 
         stage('Load Image into Minikube') {
             steps {
-                echo 'Transferring Docker image into Minikube'
+                echo 'Loading Docker image into Minikube'
 
                 sh '''
-                    docker save ${IMAGE_NAME}:${IMAGE_TAG} -o employee-image.tar
-
-                    docker cp employee-image.tar minikube:/root/employee-image.tar
-
-                    docker exec minikube ctr -n k8s.io images import /root/employee-image.tar
-
-                    docker exec minikube ctr -n k8s.io images tag \
-                        docker.io/library/${IMAGE_NAME}:${IMAGE_TAG} \
-                        ${IMAGE_NAME}:${IMAGE_TAG} || true
-
-                    docker exec minikube crictl images | grep "${IMAGE_NAME}"
-
-                    docker exec minikube rm -f /root/employee-image.tar
-
-                    rm -f employee-image.tar
+                    sudo -n -u ajit /usr/local/bin/jenkins-minikube-load ${IMAGE_NAME}:${IMAGE_TAG}
                 '''
             }
         }
@@ -85,18 +71,35 @@ pipeline {
                 echo 'Deploying application to Kubernetes'
 
                 sh '''
+                    PREVIOUS_IMAGE=$(kubectl get deployment employee-management \
+                        -o jsonpath='{.spec.template.spec.containers[?(@.name=="employee-management")].image}')
+
+                    echo "Previous image: ${PREVIOUS_IMAGE}"
+                    echo "New image: ${IMAGE_NAME}:${IMAGE_TAG}"
+
                     kubectl set image deployment/employee-management \
                         employee-management=${IMAGE_NAME}:${IMAGE_TAG}
 
-                    kubectl rollout status deployment/employee-management \
-                        --timeout=180s
+                    if ! kubectl rollout status deployment/employee-management \
+                        --timeout=180s; then
+
+                        echo "Deployment failed. Restoring previous image: ${PREVIOUS_IMAGE}"
+
+                        kubectl set image deployment/employee-management \
+                            employee-management="${PREVIOUS_IMAGE}"
+
+                        kubectl rollout status deployment/employee-management \
+                            --timeout=180s
+
+                        exit 1
+                    fi
                 '''
             }
         }
 
         stage('Verify Kubernetes Deployment') {
             steps {
-                echo 'Checking Kubernetes deployment'
+                echo 'Verifying Kubernetes deployment'
 
                 sh '''
                     kubectl get deployments
