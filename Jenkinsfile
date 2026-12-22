@@ -44,10 +44,14 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                echo 'Building Docker image'
+                echo 'Building Docker image for Minikube'
 
                 sh '''
-                    docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
+                    docker build \
+                        --platform linux/amd64 \
+                        --provenance=false \
+                        --sbom=false \
+                        -t ${IMAGE_NAME}:${IMAGE_TAG} .
                 '''
             }
         }
