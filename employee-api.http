@@ -1,0 +1,37 @@
+
+@baseUrl = http://127.0.0.1:46607/api/employees
+@employeeId = 4
+
+### 1. ADD EMPLOYEE
+POST {{baseUrl}}
+Content-Type: application/json
+
+{
+  "name": "Rahul Sharma",
+  "email": "rahul.sharma@example.com",
+  "department": "IT",
+  "salary": 55000
+}
+
+### 2. VIEW ALL EMPLOYEES
+GET {{baseUrl}}
+Accept: application/json
+
+### 3. SEARCH EMPLOYEE BY ID
+GET {{baseUrl}}/{{employeeId}}
+Accept: application/json
+
+### 4. UPDATE EMPLOYEE 
+PUT {{baseUrl}}/{{employeeId}}
+Content-Type: application/json
+
+{
+  "name": "Rahul Kumar Sharma",
+  "email": "rahul.sharma@example.com",
+  "department": "Cloud Engineering",
+  "salary": 65000
+}
+
+### 5. DELETE EMPLOYEE
+DELETE {{baseUrl}}/{{employeeId}}
+Accept: application/json

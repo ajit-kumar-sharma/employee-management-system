@@ -1,0 +1,43 @@
+
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: employee-management
+  labels:
+    app: employee-management
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: employee-management
+
+  template:
+    metadata:
+      labels:
+        app: employee-management
+
+    spec:
+      containers:
+        - name: employee-management
+          image: employee-management-system:1.0
+          imagePullPolicy: Never
+
+          ports:
+            - containerPort: 8081
+
+          env:
+            - name: DB_URL
+              value: "jdbc:postgresql://172.21.29.152:5432/employee_management"
+
+            - name: DB_USERNAME
+              value: "postgres"
+
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: employee-db-secret
+                  key: DB_PASSWORD
