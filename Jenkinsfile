@@ -13,6 +13,7 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 echo 'Checking out source code from GitHub'
@@ -44,7 +45,10 @@ pipeline {
         stage('Docker Build') {
             steps {
                 echo 'Building Docker image'
-                sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .'
+
+                sh '''
+                    docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
+                '''
             }
         }
 
@@ -55,11 +59,13 @@ pipeline {
                 sh '''
                     docker save ${IMAGE_NAME}:${IMAGE_TAG} -o employee-image.tar
 
-                    docker cp employee-image.tar minikube:/tmp/employee-image.tar
+                    docker cp employee-image.tar minikube:/root/employee-image.tar
 
-                    docker exec minikube ctr -n k8s.io images import /tmp/employee-image.tar
+                    docker exec minikube ctr -n k8s.io images import /root/employee-image.tar
 
-                    docker exec minikube rm -f /tmp/employee-image.tar
+                    docker exec minikube crictl images | grep employee-management-system
+
+                    docker exec minikube rm -f /root/employee-image.tar
 
                     rm -f employee-image.tar
                 '''
@@ -75,6 +81,18 @@ pipeline {
                     employee-management=${IMAGE_NAME}:${IMAGE_TAG}
 
                     kubectl rollout status deployment/employee-management --timeout=180s
+                '''
+            }
+        }
+
+        stage('Verify Kubernetes Deployment') {
+            steps {
+                echo 'Checking Kubernetes deployment'
+
+                sh '''
+                    kubectl get deployments
+                    kubectl get pods -l app=employee-management
+                    kubectl get services
                 '''
             }
         }
