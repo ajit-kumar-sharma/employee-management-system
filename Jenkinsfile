@@ -67,7 +67,11 @@ pipeline {
 
                     docker exec minikube ctr -n k8s.io images import /root/employee-image.tar
 
-                    docker exec minikube crictl images | grep employee-management-system
+                    docker exec minikube ctr -n k8s.io images tag \
+                        docker.io/library/${IMAGE_NAME}:${IMAGE_TAG} \
+                        ${IMAGE_NAME}:${IMAGE_TAG} || true
+
+                    docker exec minikube crictl images | grep "${IMAGE_NAME}"
 
                     docker exec minikube rm -f /root/employee-image.tar
 
@@ -82,9 +86,10 @@ pipeline {
 
                 sh '''
                     kubectl set image deployment/employee-management \
-                    employee-management=${IMAGE_NAME}:${IMAGE_TAG}
+                        employee-management=${IMAGE_NAME}:${IMAGE_TAG}
 
-                    kubectl rollout status deployment/employee-management --timeout=180s
+                    kubectl rollout status deployment/employee-management \
+                        --timeout=180s
                 '''
             }
         }
