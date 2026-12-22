@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -8,7 +9,7 @@ pipeline {
 
     environment {
         IMAGE_NAME = 'employee-management-system'
-        IMAGE_TAG = '1.0'
+        IMAGE_TAG = "${BUILD_NUMBER}"
     }
 
     stages {
@@ -46,11 +47,42 @@ pipeline {
                 sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .'
             }
         }
+
+        stage('Load Image into Minikube') {
+            steps {
+                echo 'Transferring Docker image into Minikube'
+
+                sh '''
+                    docker save ${IMAGE_NAME}:${IMAGE_TAG} -o employee-image.tar
+
+                    docker cp employee-image.tar minikube:/tmp/employee-image.tar
+
+                    docker exec minikube ctr -n k8s.io images import /tmp/employee-image.tar
+
+                    docker exec minikube rm -f /tmp/employee-image.tar
+
+                    rm -f employee-image.tar
+                '''
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                echo 'Deploying application to Kubernetes'
+
+                sh '''
+                    kubectl set image deployment/employee-management \
+                    employee-management=${IMAGE_NAME}:${IMAGE_TAG}
+
+                    kubectl rollout status deployment/employee-management --timeout=180s
+                '''
+            }
+        }
     }
 
     post {
         success {
-            echo 'Employee Management System pipeline completed successfully!'
+            echo 'Employee Management System CI/CD pipeline completed successfully!'
         }
 
         failure {
