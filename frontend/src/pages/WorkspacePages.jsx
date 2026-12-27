@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { attendanceService } from '../services/employeeService';
 import { Link } from 'react-router-dom';
 
+import { leaveService } from '../services/employeeService';
+import { useAuth } from '../context/AuthContext';
+
 import { useEmployees } from '../context/EmployeeContext';
 import { growthData, sampleEmployees } from '../data/sampleData';
 import { useTheme } from '../context/ThemeContext';
@@ -176,7 +179,7 @@ export default function WorkspacePages({ type }) {
   return (
     <div className="page-stack">
 
-      {!['settings', 'departments', 'attendance'].includes(type) && (
+      {!['settings', 'departments', 'attendance', 'leave'].includes(type) && (
         <SampleNotice>
           Sample {info.title.toLowerCase()} preview · These illustrative
           records are not connected to a live HR system.
@@ -217,7 +220,7 @@ function headingAction(type) {
       <button
         className="button button-primary"
         onClick={() =>
-          document.getElementById('leave-table')?.scrollIntoView({
+          document.getElementById('leave-form')?.scrollIntoView({
             behavior: 'smooth',
           })
         }
@@ -621,47 +624,327 @@ function Attendance() {
 // LEAVE - SAMPLE PREVIEW
 // ========================================
 
-function Leave() {
-  const [filter, setFilter] = useState('All requests');
 
-  const rows = leaveRequests.filter(
-    (request) =>
-      filter === 'All requests' || request.status === filter
+
+function Leave() {
+  const { user } = useAuth();
+
+  const [requests, setRequests] = useState([]);
+  const [filter, setFilter] = useState('ALL');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [selectedRequest, setSelectedRequest] = useState(null);
+
+  const [leaveType, setLeaveType] = useState('CASUAL');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [reason, setReason] = useState('');
+
+  const role = user?.role;
+  const canApply = role === 'EMPLOYEE' || role === 'MANAGER';
+  const canReview = role === 'ADMIN' || role === 'MANAGER';
+
+  async function loadRequests() {
+    try {
+      setError('');
+
+      const data = await leaveService.list();
+      setRequests(data);
+
+      setSelectedRequest((current) =>
+        current
+          ? data.find((item) => item.id === current.id) || null
+          : null
+      );
+
+      return data;
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        'Unable to load leave requests.'
+      );
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadRequests();
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    if (endDate < startDate) {
+      setError('End date cannot be earlier than start date.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setError('');
+      setMessage('');
+
+      await leaveService.create({
+        leaveType,
+        startDate,
+        endDate,
+        reason: reason.trim(),
+      });
+
+      setStartDate('');
+      setEndDate('');
+      setReason('');
+      setLeaveType('CASUAL');
+
+      setMessage('Your leave request has been submitted successfully.');
+
+      await loadRequests();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        'Unable to submit leave request.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+
+async function handleReview(id, action) {
+  const comment = window.prompt(
+    `Enter a review comment for this ${action} decision:`,
+    ''
   );
+
+  // Cancel button clicked
+  if (comment === null) return;
+
+  const confirmed = window.confirm(
+    `Are you sure you want to ${action} this leave request?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setError('');
+    setMessage('');
+
+    if (action === 'approve') {
+      await leaveService.approve(id, comment.trim());
+    } else {
+      await leaveService.reject(id, comment.trim());
+    }
+
+    setMessage(`Leave request ${action}d successfully.`);
+    await loadRequests();
+  } catch (err) {
+    setError(
+      err.response?.data?.message ||
+      `Unable to ${action} request.`
+    );
+  }
+}
+
+
+  async function handleCancel(id) {
+    if (!window.confirm('Cancel this pending leave request?')) {
+      return;
+    }
+
+    try {
+      setError('');
+      setMessage('');
+
+      await leaveService.cancel(id);
+
+      setMessage('Leave request cancelled successfully.');
+      await loadRequests();
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        'Unable to cancel request.'
+      );
+    }
+  }
+
+  const pendingCount = requests.filter(
+    (item) => item.status === 'PENDING'
+  ).length;
+
+  const approvedCount = requests.filter(
+    (item) => item.status === 'APPROVED'
+  ).length;
+
+  const visibleRequests = requests.filter(
+    (item) => filter === 'ALL' || item.status === filter
+  );
+
+  function formatDate(value) {
+    if (!value) return '—';
+
+    return new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  function formatDateTime(value) {
+    if (!value) return '—';
+
+    return new Date(value).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function statusClass(status) {
+    if (status === 'APPROVED') return 'success';
+    if (status === 'PENDING') return 'warning';
+    return 'neutral';
+  }
 
   return (
     <>
       <div className="leave-summary-grid">
         <SummaryCard
-          label="Waiting for you"
-          value="4"
-          detail="Requests to review"
+          label="Pending requests"
+          value={pendingCount}
+          detail="Awaiting a decision"
           icon={Clock3}
           tone="peach"
         />
 
         <SummaryCard
-          label="Out this week"
-          value="8"
-          detail="Across all teams"
+          label="Approved requests"
+          value={approvedCount}
+          detail="Successfully approved"
           icon={CalendarCheck2}
           tone="blue"
         />
 
         <SummaryCard
-          label="Team wellbeing"
-          value="92%"
-          detail="Average leave balance"
+          label="Total requests"
+          value={requests.length}
+          detail="Your accessible leave records"
           icon={Heart}
           tone="mint"
         />
       </div>
 
+      {error && (
+        <div
+          className="panel"
+          role="alert"
+          style={{ padding: 14, marginBottom: 14, color: '#c34b55' }}
+        >
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div
+          className="panel"
+          role="status"
+          style={{ padding: 14, marginBottom: 14, color: '#438d70' }}
+        >
+          {message}
+        </div>
+      )}
+
+      {canApply && (
+        <section
+          className="panel"
+          id="leave-form"
+          style={{ padding: 20, marginBottom: 20 }}
+        >
+          <div className="generic-toolbar">
+            <div>
+              <h2>Apply for leave</h2>
+              <p>Submit a new leave request for approval.</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Leave type <b>*</b></span>
+                <select
+                  value={leaveType}
+                  onChange={(event) => setLeaveType(event.target.value)}
+                  required
+                >
+                  <option value="CASUAL">Casual leave</option>
+                  <option value="SICK">Sick leave</option>
+                  <option value="EARNED">Earned leave</option>
+                  <option value="UNPAID">Unpaid leave</option>
+                </select>
+              </label>
+
+              <label className="form-field">
+                <span>Start date <b>*</b></span>
+                <input
+                  type="date"
+                  value={startDate}
+                  min={new Date().toLocaleDateString('en-CA')}
+                  onChange={(event) => setStartDate(event.target.value)}
+                  required
+                />
+              </label>
+
+              <label className="form-field">
+                <span>End date <b>*</b></span>
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate || new Date().toLocaleDateString('en-CA')}
+                  onChange={(event) => setEndDate(event.target.value)}
+                  required
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Reason <b>*</b></span>
+                <input
+                  type="text"
+                  value={reason}
+                  maxLength={1000}
+                  placeholder="Enter reason for leave"
+                  onChange={(event) => setReason(event.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={submitting}
+              style={{ marginTop: 18 }}
+            >
+              <CirclePlus size={16} />
+              {submitting ? 'Submitting...' : 'Submit request'}
+            </button>
+          </form>
+        </section>
+      )}
+
       <section className="panel generic-table-panel" id="leave-table">
         <div className="generic-toolbar">
           <div>
             <h2>Time away, thoughtfully managed</h2>
-            <p>A little rest goes a long way.</p>
+            <p>
+              {role === 'EMPLOYEE'
+                ? 'Your leave requests and their current status.'
+                : 'Leave requests available to your account.'}
+            </p>
           </div>
 
           <label className="filter-select">
@@ -670,67 +953,218 @@ function Leave() {
               onChange={(event) => setFilter(event.target.value)}
               aria-label="Filter leave requests"
             >
-              {['All requests', 'Pending', 'Approved'].map((option) => (
-                <option key={option}>{option}</option>
-              ))}
+              <option value="ALL">All requests</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
             <ChevronDown size={14} />
           </label>
         </div>
 
-        <div className="table-scroll">
-          <table className="employee-table">
-            <thead>
-              <tr>
-                <th>TEAMMATE</th>
-                <th>TIME AWAY</th>
-                <th>DATES</th>
-                <th>DURATION</th>
-                <th>STATUS</th>
-                <th></th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {rows.map((request) => (
-                <tr key={request.person.id}>
-                  <td>
-                    <EmployeeCell person={request.person} />
-                  </td>
-
-                  <td>{request.type}</td>
-                  <td>{request.dates}</td>
-                  <td>{request.days}</td>
-
-                  <td>
-                    <span
-                      className={`status-badge ${
-                        request.status === 'Approved'
-                          ? 'success'
-                          : 'warning'
-                      }`}
-                    >
-                      <i className="status-dot" />
-                      {request.status}
-                    </span>
-                  </td>
-
-                  <td>
-                    {request.status === 'Pending' && (
-                      <button className="text-link">
-                        Review <ArrowRight size={14} />
-                      </button>
-                    )}
-                  </td>
+        {loading ? (
+          <p style={{ padding: 20 }}>Loading leave requests...</p>
+        ) : visibleRequests.length === 0 ? (
+          <p style={{ padding: 20 }}>No leave requests found.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="employee-table">
+              <thead>
+                <tr>
+                  <th>EMPLOYEE</th>
+                  <th>LEAVE TYPE</th>
+                  <th>DATES</th>
+                  <th>DURATION</th>
+                  <th>STATUS</th>
+                  <th>ACTIONS</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+
+              <tbody>
+                {visibleRequests.map((request) => {
+                  const isOwnRequest =
+                    Number(request.employeeId) === Number(user?.employeeId);
+
+                  const canTakeAction =
+                    canReview &&
+                    request.status === 'PENDING' &&
+                    !(role === 'MANAGER' && isOwnRequest);
+
+                  return (
+                    <tr key={request.id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>
+                          {request.employeeName}
+                        </div>
+                        <small>{request.department}</small>
+                      </td>
+
+                      <td>{request.leaveType}</td>
+
+                      <td>
+                        {formatDate(request.startDate)}
+                        {' – '}
+                        {formatDate(request.endDate)}
+                      </td>
+
+                      <td>{request.days} day(s)</td>
+
+                      <td>
+                        <span className={`status-badge ${statusClass(request.status)}`}>
+                          <i className="status-dot" />
+                          {request.status}
+                        </span>
+                      </td>
+
+                      <td>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="text-link"
+                            onClick={() => setSelectedRequest(request)}
+                          >
+                            View details
+                          </button>
+
+                          {canTakeAction && (
+                            <>
+                              <button
+                                type="button"
+                                className="text-link"
+                                onClick={() => handleReview(request.id, 'approve')}
+                              >
+                                Approve
+                              </button>
+
+                              <button
+                                type="button"
+                                className="text-link"
+                                onClick={() => handleReview(request.id, 'reject')}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+
+                          {isOwnRequest && request.status === 'PENDING' && (
+                            <button
+                              type="button"
+                              className="text-link"
+                              onClick={() => handleCancel(request.id)}
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
+
+      {selectedRequest && (
+        <section
+          className="panel"
+          style={{ padding: 22, marginTop: 20 }}
+          aria-label="Leave request details"
+        >
+          <div className="generic-toolbar">
+            <div>
+              <h2>Leave request details</h2>
+              <p>Complete information and review history.</p>
+            </div>
+
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setSelectedRequest(null)}
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="form-grid">
+            <div className="form-field">
+              <span>Employee</span>
+              <strong>{selectedRequest.employeeName}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Department</span>
+              <strong>{selectedRequest.department || '—'}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Leave type</span>
+              <strong>{selectedRequest.leaveType}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Status</span>
+              <strong>
+                <span className={`status-badge ${statusClass(selectedRequest.status)}`}>
+                  {selectedRequest.status}
+                </span>
+              </strong>
+            </div>
+
+            <div className="form-field">
+              <span>Start date</span>
+              <strong>{formatDate(selectedRequest.startDate)}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>End date</span>
+              <strong>{formatDate(selectedRequest.endDate)}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Duration</span>
+              <strong>{selectedRequest.days} day(s)</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Applied on</span>
+              <strong>{formatDateTime(selectedRequest.appliedAt)}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Reviewed by</span>
+              <strong>{selectedRequest.reviewerEmail || 'Not reviewed yet'}</strong>
+            </div>
+
+            <div className="form-field">
+              <span>Reviewed on</span>
+              <strong>{formatDateTime(selectedRequest.reviewedAt)}</strong>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 18 }}>
+            <strong>Reason for leave</strong>
+            <p style={{ marginTop: 8 }}>
+              {selectedRequest.reason || 'No reason provided.'}
+            </p>
+          </div>
+
+          <div style={{ marginTop: 18 }}>
+            <strong>Review comment</strong>
+            <p style={{ marginTop: 8 }}>
+              {selectedRequest.reviewComment || 'No review comment available.'}
+            </p>
+          </div>
+        </section>
+      )}
     </>
   );
 }
+
+
+
 
 // ========================================
 // PAYROLL - SAMPLE PREVIEW

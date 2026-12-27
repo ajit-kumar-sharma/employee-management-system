@@ -9,9 +9,21 @@ if (!['sample', 'api'].includes(dataMode)) {
 
 export const isSampleMode = dataMode === 'sample';
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081',
   headers: { 'Content-Type': 'application/json' },
+});
+
+api.interceptors.request.use((config) => {
+  try {
+    const auth = JSON.parse(localStorage.getItem('orbit-auth') || 'null');
+    if (auth?.token && auth.expiresAt > Date.now()) {
+      config.headers.Authorization = `Bearer ${auth.token}`;
+    }
+  } catch {
+    localStorage.removeItem('orbit-auth');
+  }
+  return config;
 });
 
 export const employeeService = {
@@ -43,6 +55,46 @@ export const attendanceService = {
     return data;
   },
 };
+
+export const adminAccountService = {
+  async create(employeeId, role, password) {
+    const { data } = await api.post('/api/admin/accounts', {
+      employeeId,
+      role,
+      password,
+    });
+    return data;
+  },
+};
+
+
+export const leaveService = {
+  async list() {
+    const { data } = await api.get('/api/leaves');
+    return data;
+  },
+
+  async create(request) {
+    const { data } = await api.post('/api/leaves', request);
+    return data;
+  },
+
+  async approve(id, comment = '') {
+    const { data } = await api.put(`/api/leaves/${id}/approve`, { comment });
+    return data;
+  },
+
+  async reject(id, comment = '') {
+    const { data } = await api.put(`/api/leaves/${id}/reject`, { comment });
+    return data;
+  },
+
+  async cancel(id) {
+    const { data } = await api.put(`/api/leaves/${id}/cancel`);
+    return data;
+  },
+};
+
 
 function toApiEmployee(employee) {
   return {

@@ -30,8 +30,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.employeemanagement.security.JwtAuthenticationFilter;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 
 @WebMvcTest(EmployeeController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandler.class)
 class EmployeeControllerTest {
 
@@ -43,6 +46,9 @@ class EmployeeControllerTest {
 
     @MockitoBean
     private EmployeeService employeeService;
+
+    @MockitoBean
+    private JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @Test
     void createEmployee_shouldReturn201Created() throws Exception {
@@ -73,6 +79,7 @@ class EmployeeControllerTest {
                 .andExpect(jsonPath("$.department").value("Engineering"))
                 .andExpect(jsonPath("$.salary").value(95000.00));
     }
+
 
     @Test
     void createEmployee_shouldReturn400BadRequest_whenValidationFails() throws Exception {
