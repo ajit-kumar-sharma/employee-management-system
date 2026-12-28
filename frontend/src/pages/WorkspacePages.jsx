@@ -179,7 +179,7 @@ export default function WorkspacePages({ type }) {
   return (
     <div className="page-stack">
 
-      {!['settings', 'departments', 'attendance', 'leave'].includes(type) && (
+      {!['settings', 'departments', 'attendance', 'leave', 'payroll', 'performance', 'reports'].includes(type) && (
         <SampleNotice>
           Sample {info.title.toLowerCase()} preview · These illustrative
           records are not connected to a live HR system.
@@ -1171,66 +1171,63 @@ async function handleReview(id, action) {
 // ========================================
 
 function Payroll() {
+  const { employees, loading, error } = useEmployees();
+
+  const totalPayroll = employees.reduce(
+    (total, employee) => total + (Number(employee.salary) || 0),
+    0
+  );
+
+  const formatCurrency = (amount) =>
+    new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(amount);
+
   return (
     <>
+      {error && (
+        <div className="api-error" role="alert">{error}</div>
+      )}
+
       <div className="payroll-hero panel">
         <div>
-          <div className="panel-kicker">DECEMBER 2026 PAY RUN</div>
-
-          <h2>
-            Taking care of the people
-            <br />
-            who take care of everything.
-          </h2>
-
-          <p>Your payroll overview for this month.</p>
-
-          <button
-            className="button button-primary"
-            onClick={() => window.print()}
-          >
+          <div className="panel-kicker">LIVE PAYROLL OVERVIEW</div>
+          <h2>Employee compensation overview</h2>
+          <p>Salary information from your actual employee records.</p>
+          <button className="button button-primary" onClick={() => window.print()}>
             <Download size={15} />
             Download summary
           </button>
         </div>
 
         <div className="payroll-amount">
-          <span>Total monthly payroll</span>
-          <strong>$1,284,500</strong>
-          <small>
-            <ArrowUpRight size={14} />
-            3.8% from last month
-          </small>
-
-          <div className="payroll-decoration">
-            <span />
-            <i />
-            <b />
-          </div>
+          <span>Total annual payroll</span>
+          <strong>{loading ? 'Loading...' : formatCurrency(totalPayroll)}</strong>
+          <small>Based on employee salary records</small>
         </div>
       </div>
 
       <div className="payroll-summary-grid">
         <SummaryCard
-          label="On this payroll"
-          value="224"
-          detail="People across 8 teams"
+          label="Employees"
+          value={loading ? '...' : employees.length}
+          detail="Live employee records"
           icon={Users}
           tone="violet"
         />
-
         <SummaryCard
-          label="Next pay date"
-          value="Dec 31"
-          detail="In 8 days"
+          label="Annual payroll"
+          value={loading ? '...' : formatCurrency(totalPayroll)}
+          detail="Combined annual salaries"
           icon={CalendarCheck2}
           tone="blue"
         />
-
         <SummaryCard
-          label="Payroll status"
-          value="On track"
-          detail="No action needed"
+          label="Average salary"
+          value={loading || !employees.length ? '...' : formatCurrency(totalPayroll / employees.length)}
+          detail="Average annual salary"
           icon={Check}
           tone="mint"
         />
@@ -1239,52 +1236,62 @@ function Payroll() {
       <section className="panel generic-table-panel">
         <div className="generic-toolbar">
           <div>
-            <h2>Recent compensation updates</h2>
-            <p>Keep a thoughtful eye on team changes.</p>
+            <h2>Employee compensation</h2>
+            <p>Live salary records from the employee database.</p>
           </div>
-
-          <button className="text-link">
-            View all updates <ArrowRight size={14} />
-          </button>
         </div>
 
-        <div className="table-scroll">
-          <table className="employee-table">
-            <thead>
-              <tr>
-                <th>TEAMMATE</th>
-                <th>DEPARTMENT</th>
-                <th>ANNUAL SALARY</th>
-                <th>CHANGE</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {payrollRows.map((row) => (
-                <tr key={row.person.id}>
-                  <td>
-                    <EmployeeCell person={row.person} />
-                  </td>
-                  <td>{row.department}</td>
-                  <td className="salary-cell">{row.salary}</td>
-                  <td className="positive-change">{row.change}</td>
+        {loading ? (
+          <div className="empty-row">Loading payroll records...</div>
+        ) : employees.length === 0 ? (
+          <div className="empty-row">No employee records found.</div>
+        ) : (
+          <div className="table-scroll">
+            <table className="employee-table">
+              <thead>
+                <tr>
+                  <th>EMPLOYEE</th>
+                  <th>DEPARTMENT</th>
+                  <th>ANNUAL SALARY</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {employees.map((employee) => (
+                  <tr key={employee.id}>
+                    <td>{employee.name}</td>
+                    <td>{employee.department || 'Unassigned'}</td>
+                    <td className="salary-cell">
+                      {formatCurrency(Number(employee.salary) || 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </>
   );
 }
+
 
 // ========================================
 // PERFORMANCE - SAMPLE PREVIEW
 // ========================================
 
 function Performance() {
+  const { employees, loading, error } = useEmployees();
+
+  const departmentCount = new Set(
+    employees.map((employee) => employee.department?.trim()).filter(Boolean)
+  ).size;
+
   return (
     <>
+      {error && (
+        <div className="api-error" role="alert">{error}</div>
+      )}
+
       <div className="performance-intro panel">
         <div className="performance-art">
           <span>✦</span>
@@ -1293,10 +1300,9 @@ function Performance() {
 
         <div>
           <div className="panel-kicker">A MOMENT TO REFLECT</div>
-          <h2>Progress is a team sport.</h2>
+          <h2>Our people make progress.</h2>
           <p>
-            Meaningful growth comes from honest conversations, small wins,
-            and a little encouragement along the way.
+            Explore your actual team members and their organizational details.
           </p>
         </div>
 
@@ -1304,33 +1310,33 @@ function Performance() {
           className="button button-primary"
           onClick={() => window.print()}
         >
-          <CirclePlus size={16} />
-          Start a review
+          <Download size={16} />
+          Download overview
         </button>
       </div>
 
       <div className="performance-summary-grid">
         <SummaryCard
-          label="Reviews completed"
-          value="86%"
-          detail="This review cycle"
-          icon={Check}
+          label="Total employees"
+          value={loading ? '...' : employees.length}
+          detail="Live employee records"
+          icon={Users}
           tone="violet"
         />
 
         <SummaryCard
-          label="Growth conversations"
-          value="42"
-          detail="Had this quarter"
+          label="Departments"
+          value={loading ? '...' : departmentCount}
+          detail="Departments represented"
           icon={Heart}
           tone="peach"
         />
 
         <SummaryCard
-          label="Goals on track"
-          value="91%"
-          detail="Across your teams"
-          icon={ArrowUpRight}
+          label="Employee directory"
+          value={loading ? '...' : employees.length}
+          detail="Records available"
+          icon={Check}
           tone="mint"
         />
       </div>
@@ -1338,47 +1344,53 @@ function Performance() {
       <section className="panel performance-panel">
         <div className="generic-toolbar">
           <div>
-            <h2>Celebrating growth</h2>
-            <p>People finding new ways to shine.</p>
+            <h2>Our team</h2>
+            <p>Actual employees from your database.</p>
           </div>
-
-          <button className="filter-select">
-            This quarter <ChevronDown size={14} />
-          </button>
         </div>
 
-        <div className="performance-list">
-          {performance.map((person) => (
-            <div className="performance-row" key={person.name}>
-              <Avatar employee={person} />
+        {loading ? (
+          <div className="empty-row">Loading employees...</div>
+        ) : employees.length === 0 ? (
+          <div className="empty-row">No employee records found.</div>
+        ) : (
+          <div className="performance-list">
+            {employees.map((employee) => {
+              const initials = (employee.name || 'NA')
+                .trim()
+                .split(/\s+/)
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase();
 
-              <span className="person-summary">
-                <strong>{person.name}</strong>
-                <small>{person.role}</small>
-              </span>
+              return (
+                <div className="performance-row" key={employee.id}>
+                  <div className="employee-avatar">
+                    {initials}
+                  </div>
 
-              <div className="growth-meter">
-                <span style={{ width: `${person.score}%` }} />
-              </div>
+                  <span className="person-summary">
+                    <strong>{employee.name}</strong>
+                    <small>{employee.department || 'Unassigned'}</small>
+                  </span>
 
-              <strong className="score-value">
-                {person.score}
-                <small>/100</small>
-              </strong>
+                  <div className="person-summary">
+                    <small>Employee email</small>
+                    <strong>{employee.email || 'Not available'}</strong>
+                  </div>
 
-              <span className="positive-change">
-                {person.growth} <ArrowUpRight size={14} />
-              </span>
-
-              <button
-                className="icon-button"
-                aria-label={`More details for ${person.name}`}
-              >
-                <Ellipsis size={18} />
-              </button>
-            </div>
-          ))}
-        </div>
+                  <Link
+                    className="text-link"
+                    to={`/employees/${employee.id}`}
+                  >
+                    View profile <ArrowUpRight size={14} />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </>
   );
@@ -1389,15 +1401,77 @@ function Performance() {
 // ========================================
 
 function Reports() {
-  const departmentRows = [
-    { name: 'Engineering', people: 74, growth: '+14%', color: '#7563e8' },
-    { name: 'Design', people: 42, growth: '+8%', color: '#ef8b67' },
-    { name: 'Marketing', people: 36, growth: '+6%', color: '#52b69a' },
-    { name: 'Product', people: 29, growth: '+11%', color: '#5599e8' },
-  ];
+  const { employees, loading: employeeLoading, error: employeeError } = useEmployees();
+
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceError, setAttendanceError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    attendanceService.list()
+      .then((data) => {
+        if (active) setAttendanceRecords(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setAttendanceError(
+            err.response?.data?.message || 'Unable to load attendance data.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setAttendanceLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const departmentRows = Object.entries(
+    employees.reduce((result, employee) => {
+      const department = employee.department?.trim() || 'Unassigned';
+      result[department] = (result[department] || 0) + 1;
+      return result;
+    }, {})
+  ).map(([name, people]) => ({ name, people }));
+
+  const totalSalary = employees.reduce(
+    (total, employee) => total + (Number(employee.salary) || 0),
+    0
+  );
+
+  const presentCount = attendanceRecords.filter(
+    (record) => record.status === 'PRESENT'
+  ).length;
+
+  const absentCount = attendanceRecords.filter(
+    (record) => record.status === 'ABSENT'
+  ).length;
+
+  const leaveCount = attendanceRecords.filter(
+    (record) => record.status === 'ON_LEAVE'
+  ).length;
+
+  const formatCurrency = (amount) =>
+    new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(amount);
+
+  const loading = employeeLoading || attendanceLoading;
 
   return (
     <>
+      {(employeeError || attendanceError) && (
+        <div className="api-error" role="alert">
+          {employeeError || attendanceError}
+        </div>
+      )}
+
       <div className="report-highlight">
         <div>
           <span className="highlight-star">✦</span>
@@ -1405,15 +1479,12 @@ function Reports() {
         </div>
 
         <h2>
-          Better insights.
+          Real data.
           <br />
-          <em>More thoughtful decisions.</em>
+          <em>Clearer decisions.</em>
         </h2>
 
-        <p>
-          Use a clearer picture of your team to make your next move a
-          little more human.
-        </p>
+        <p>Reports generated from your employee and attendance records.</p>
 
         <button
           className="button button-primary"
@@ -1426,25 +1497,25 @@ function Reports() {
 
       <div className="report-stat-grid">
         <SummaryCard
-          label="Team growth"
-          value="+18.4%"
-          detail="Year over year"
-          icon={ArrowUpRight}
+          label="Total employees"
+          value={employeeLoading ? '...' : employees.length}
+          detail="Live employee records"
+          icon={Users}
           tone="violet"
         />
 
         <SummaryCard
-          label="Retention rate"
-          value="94.2%"
-          detail="Healthy and growing"
+          label="Departments"
+          value={employeeLoading ? '...' : departmentRows.length}
+          detail="Actual departments"
           icon={Heart}
           tone="mint"
         />
 
         <SummaryCard
-          label="Avg. time to hire"
-          value="24 days"
-          detail="Down 3 days this quarter"
+          label="Recorded salary total"
+          value={employeeLoading ? '...' : formatCurrency(totalSalary)}
+          detail="Combined stored salaries"
           icon={Clock3}
           tone="blue"
         />
@@ -1454,106 +1525,76 @@ function Reports() {
         <section className="panel report-chart-panel">
           <div className="panel-heading">
             <div>
-              <div className="panel-kicker">A TEAM IN MOTION</div>
-              <h2>Team growth</h2>
-              <p>Our people, month by month.</p>
+              <div className="panel-kicker">LIVE ATTENDANCE</div>
+              <h2>Attendance overview</h2>
+              <p>Based on recorded attendance entries.</p>
             </div>
-
-            <button className="select-button">
-              2026 <ChevronDown size={14} />
-            </button>
           </div>
 
-          <div className="report-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={growthData}>
-                <defs>
-                  <linearGradient
-                    id="reportFill"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop
-                      offset="0%"
-                      stopColor="#8978ed"
-                      stopOpacity=".22"
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor="#8978ed"
-                      stopOpacity="0"
-                    />
-                  </linearGradient>
-                </defs>
-
-                <CartesianGrid
-                  stroke="var(--chart-grid)"
-                  vertical={false}
-                />
-
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                />
-
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                />
-
-                <Tooltip
-                  contentStyle={{
-                    background: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 12,
-                  }}
-                />
-
-                <Area
-                  type="monotone"
-                  dataKey="employees"
-                  stroke="#7665e8"
-                  strokeWidth={2.5}
-                  fill="url(#reportFill)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          {attendanceLoading ? (
+            <div className="empty-row">Loading attendance...</div>
+          ) : attendanceError ? (
+            <div className="empty-row">Attendance data unavailable.</div>
+          ) : attendanceRecords.length === 0 ? (
+            <div className="empty-row">No attendance records available.</div>
+          ) : (
+            <div className="attendance-counts">
+              <div>
+                <strong>{presentCount}</strong>
+                <span>Present</span>
+              </div>
+              <div>
+                <strong>{absentCount}</strong>
+                <span>Absent</span>
+              </div>
+              <div>
+                <strong>{leaveCount}</strong>
+                <span>On leave</span>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="panel report-department-panel">
           <div className="panel-heading">
             <div>
-              <div className="panel-kicker">GROWING IN GOOD COMPANY</div>
-              <h2>Teams by size</h2>
+              <div className="panel-kicker">YOUR ORGANIZATION</div>
+              <h2>Employees by department</h2>
             </div>
           </div>
 
-          {departmentRows.map((row) => (
-            <div className="team-size-row" key={row.name}>
-              <span>
-                <i style={{ background: row.color }} />
-                {row.name}
-              </span>
+          {employeeLoading ? (
+            <div className="empty-row">Loading departments...</div>
+          ) : departmentRows.length === 0 ? (
+            <div className="empty-row">No department records found.</div>
+          ) : (
+            departmentRows.map((row, index) => {
+              const colors = ['#7563e8', '#ef8b67', '#52b69a', '#5599e8'];
+              const percentage = employees.length
+                ? (row.people / employees.length) * 100
+                : 0;
 
-              <div className="team-size-meter">
-                <i
-                  style={{
-                    width: `${row.people}%`,
-                    background: row.color,
-                  }}
-                />
-              </div>
+              return (
+                <div className="team-size-row" key={row.name}>
+                  <span>
+                    <i style={{ background: colors[index % colors.length] }} />
+                    {row.name}
+                  </span>
 
-              <strong>{row.people}</strong>
-              <small>{row.growth}</small>
-            </div>
-          ))}
+                  <div className="team-size-meter">
+                    <i
+                      style={{
+                        width: `${percentage}%`,
+                        background: colors[index % colors.length],
+                      }}
+                    />
+                  </div>
+
+                  <strong>{row.people}</strong>
+                </div>
+              );
+            })
+          )}
         </section>
       </div>
     </>
