@@ -59,10 +59,15 @@ public class SecurityConfig {
 
         CorsConfiguration cors = new CorsConfiguration();
 
-        cors.setAllowedOrigins(List.of(
-                "http://localhost:5173",
-                "http://localhost:5174"
-        ));
+cors.setAllowedOrigins(List.of(
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:44373",
+    "http://127.0.0.1:37491",
+    "http://127.0.0.1:8085",
+    "https://ajit-kumar-sharma.github.io"
+));
+
 
         cors.setAllowedMethods(List.of(
                 "GET", "POST", "PUT", "DELETE", "OPTIONS"
